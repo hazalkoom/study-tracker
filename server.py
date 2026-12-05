@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Cultivar - Portable, purely local study tracking desktop app."""
 import os, sys, json, time, hashlib, shutil, math, uuid, random, socket, threading
-import urllib.request, urllib.error, tempfile, zipfile as _zipfile_mod, subprocess
+import urllib.request, urllib.error, urllib.parse, tempfile, zipfile as _zipfile_mod, subprocess
 from flask import Flask, jsonify, request, send_file, abort
 from pathlib import Path
 from collections import defaultdict
@@ -142,7 +142,29 @@ def _save_update_state(state):
     except Exception:
         pass
 
+def _validate_https_url(url):
+    """Ensure updater requests only use HTTPS URLs with a valid host."""
+    parsed = urllib.parse.urlparse(str(url or ""))
+    if parsed.scheme != "https" or not parsed.netloc:
+        raise ValueError(f"Refusing non-HTTPS URL: {url}")
+    return url
+
+def _safe_extract_zip(zf, dest_dir):
+    """Extract a ZipFile into dest_dir while blocking Zip Slip and symlinks."""
+    dest_root = Path(dest_dir).resolve()
+    for info in zf.infolist():
+        mode = (info.external_attr >> 16) & 0o170000
+        if mode == 0o120000:
+            raise ValueError(f"Refusing symlink in archive: {info.filename}")
+        target = (dest_root / info.filename).resolve()
+        try:
+            target.relative_to(dest_root)
+        except ValueError:
+            raise ValueError(f"Unsafe zip member path: {info.filename}")
+    zf.extractall(dest_root)
+
 def _github_api_get(url):
+    _validate_https_url(url)
     req = urllib.request.Request(url, headers={
         "User-Agent": "Cultivar-UpdateChecker",
         "Accept": "application/vnd.github+json",
@@ -192,7 +214,7 @@ def apply_update():
     if _is_frozen_exe():
         return {"ok": False, "error": "This is a packaged .exe build - auto-update can't overwrite a running executable. Please download the latest release manually."}
 
-    url = f"https://codeload.github.com/{GITHUB_REPO}/zip/refs/heads/{GITHUB_BRANCH}"
+    url = _validate_https_url(f"https://codeload.github.com/{GITHUB_REPO}/zip/refs/heads/{GITHUB_BRANCH}")
     try:
         req = urllib.request.Request(url, headers={"User-Agent": "Cultivar-UpdateChecker"})
         with urllib.request.urlopen(req, timeout=30) as resp:
@@ -205,7 +227,7 @@ def apply_update():
         zip_path = tmp_dir / "update.zip"
         zip_path.write_bytes(zip_bytes)
         with _zipfile_mod.ZipFile(zip_path) as zf:
-            zf.extractall(tmp_dir)
+            _safe_extract_zip(zf, tmp_dir)
         # The zipball extracts into a single "<repo>-<branch>/" folder.
         extracted_roots = [p for p in tmp_dir.iterdir() if p.is_dir()]
         if not extracted_roots:
