@@ -60,7 +60,7 @@ pip_install() {
 
 echo "[..] Checking dependencies..."
 "$PY" -c "import flask" >/dev/null 2>&1 || pip_install flask
-"$PY" -c "import sklearn" >/dev/null 2>&1 || pip_install scikit-learn numpy
+"$PY" -c "import numpy" >/dev/null 2>&1 || pip_install numpy
 "$PY" -c "import seaborn" >/dev/null 2>&1 || pip_install matplotlib seaborn
 "$PY" -c "import PIL" >/dev/null 2>&1 || pip_install pillow
 "$PY" -c "import yaml" >/dev/null 2>&1 || pip_install pyyaml

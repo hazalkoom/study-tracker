@@ -815,6 +815,7 @@ const ThemeFX = (() => {
 
   function tick() {
     if (!ctx || !cfg) return;
+    if (document.hidden) { raf = requestAnimationFrame(tick); return; }
     ctx.clearRect(0, 0, w, h);
     windPhase += 0.006;
     if (cfg.scrollParallax) {
@@ -1054,6 +1055,7 @@ const ThemeGridFX = (() => {
 
   function tick(t) {
     if (!ctx || !cfg) return;
+    if (document.hidden) { raf = requestAnimationFrame(tick); return; }
     ctx.clearRect(0, 0, w, h);
     const pulse = cfg.baseAlpha + (Math.sin(t / 1000 * cfg.pulseSpeed) * 0.5 + 0.5) * cfg.pulseAlpha;
     const mouseOnScreen = _themeMouseX >= 0 && _themeMouseX <= w && _themeMouseY >= 0 && _themeMouseY <= h;
@@ -1434,6 +1436,7 @@ const ThemeSpriteFX = (() => {
 
   function tick() {
     if (!ctx || !cfg) return;
+    if (document.hidden) { raf = requestAnimationFrame(tick); return; }
     ctx.clearRect(0, 0, w, h);
     if (cfg.species) {
       if (!items.length) {
@@ -1586,6 +1589,7 @@ const ThemeSmokeFX = (() => {
 
   function tick() {
     if (!ctx || !cfg) return;
+    if (document.hidden) { raf = requestAnimationFrame(tick); return; }
     ctx.clearRect(0, 0, w, h);
     while (puffs.length < cfg.count) puffs.push(spawnPuff());
     const tGlobal = performance.now() / 1000;
@@ -2777,7 +2781,7 @@ const NAV_PAGE_LABELS = {
 };
 function updateParallaxPosition() {
   const layer = $('#themeBgLayer');
-  if (!layer) return;
+  if (!layer || layer.classList.contains('hidden')) return;
   const idx = NAV_PAGE_ORDER.indexOf(currentPage);
   const xPct = idx === -1 ? 30 : 10 + (idx / Math.max(1, NAV_PAGE_ORDER.length - 1)) * 70;
   const contentEl = $('#content');
@@ -2788,12 +2792,19 @@ function updateParallaxPosition() {
   layer.style.backgroundPosition = `${xPct}% ${yPct}%`;
 }
 let _parallaxScrollBound = false;
+let _parallaxRaf = null;
 function bindParallaxScroll() {
   if (_parallaxScrollBound) return;
   const contentEl = $('#content');
   if (!contentEl) return;
   _parallaxScrollBound = true;
-  contentEl.addEventListener('scroll', () => requestAnimationFrame(updateParallaxPosition));
+  contentEl.addEventListener('scroll', () => {
+    if (_parallaxRaf) return;
+    _parallaxRaf = requestAnimationFrame(() => {
+      _parallaxRaf = null;
+      updateParallaxPosition();
+    });
+  }, { passive: true });
 }
 // ── Theme preview (for locked themes) ──
 // Lets someone see what a not-yet-unlocked theme looks like without
