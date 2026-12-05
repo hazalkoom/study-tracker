@@ -50,7 +50,7 @@ check_or_install() {
 }
 
 check_or_install flask flask
-check_or_install sklearn scikit-learn numpy
+check_or_install numpy numpy
 check_or_install matplotlib matplotlib seaborn
 check_or_install seaborn matplotlib seaborn
 check_or_install PIL pillow

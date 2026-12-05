@@ -2929,19 +2929,32 @@ def build_exam_training_data(cfg, d):
     return X, y
 
 
+class _LinearScoreModel:
+    """Lightweight OLS linear predictor replacing sklearn.linear_model.LinearRegression."""
+
+    def __init__(self, coef, intercept):
+        self.coef_ = coef
+        self.intercept_ = float(intercept)
+
+    def predict(self, X):
+        import numpy as np
+        arr = np.asarray(X, dtype=float)
+        return arr @ self.coef_ + self.intercept_
+
+
 def _fit_score_model(X_train, y_train):
     """Fits a small linear regression (effort -> exam score) on the
-    person's own history. Returns None if sklearn is unavailable or there
-    isn't enough data yet - callers fall back to a self-relative signal
-    in that case rather than a hardcoded universal threshold."""
+    person's own history using pure NumPy OLS. Returns None if there
+    isn't enough data yet."""
     if len(X_train) < REC_MIN_EXAM_HISTORY_FOR_ML:
         return None
     try:
-        from sklearn.linear_model import LinearRegression
         import numpy as np
-        model = LinearRegression()
-        model.fit(np.array(X_train), np.array(y_train))
-        return model
+        X_arr = np.asarray(X_train, dtype=float)
+        y_arr = np.asarray(y_train, dtype=float)
+        design = np.column_stack([X_arr, np.ones(len(X_arr), dtype=float)])
+        weights, _, _, _ = np.linalg.lstsq(design, y_arr, rcond=None)
+        return _LinearScoreModel(weights[:-1], weights[-1])
     except Exception:
         return None
 
@@ -3062,6 +3075,16 @@ def get_urgency_recommendations(cfg, d, ml_enabled=True):
     return recs
 
 
+def _euclidean_knn(X_norm, k):
+    """Return (distances, indices) of the k nearest Euclidean neighbors per row."""
+    import numpy as np
+    diff = X_norm[:, None, :] - X_norm[None, :, :]
+    dist_matrix = np.sqrt(np.sum(diff * diff, axis=2))
+    indices = np.argsort(dist_matrix, axis=1, kind="stable")[:, :k]
+    distances = np.take_along_axis(dist_matrix, indices, axis=1)
+    return distances, indices
+
+
 def get_pattern_insights(cfg, d):
     """Secondary, lower-priority insights: nearest-neighbor similarity
     between subjects (kept from the original design) - "subject A looks
@@ -3070,14 +3093,13 @@ def get_pattern_insights(cfg, d):
     if len(features) < 2:
         return []
     try:
-        from sklearn.neighbors import NearestNeighbors
         import numpy as np
     except Exception:
         return []
 
     subject_ids = list(features.keys())
     vectors = [features[sid]["vector"] for sid in subject_ids]
-    X = np.array(vectors)
+    X = np.array(vectors, dtype=float)
     means = X.mean(axis=0)
     stds = X.std(axis=0)
     stds[stds == 0] = 1
@@ -3087,9 +3109,7 @@ def get_pattern_insights(cfg, d):
     if n_neighbors < 1:
         return []
 
-    nn = NearestNeighbors(n_neighbors=n_neighbors + 1, metric='euclidean')
-    nn.fit(X_norm)
-    distances, indices = nn.kneighbors(X_norm)
+    distances, indices = _euclidean_knn(X_norm, n_neighbors + 1)
 
     recs = []
     for i, sid in enumerate(subject_ids):

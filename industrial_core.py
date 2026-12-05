@@ -321,20 +321,36 @@ _TREE_PATHS = [
 ]
 
 
-def load_tree():
+_TREE_CACHE = {"path": None, "mtime_ns": None, "data": None}
+
+
+def _parse_tree_file(path):
     try:
         import yaml  # PyYAML if available
-        for p in _TREE_PATHS:
-            if p.exists():
-                return yaml.safe_load(p.read_text(encoding="utf-8"))
+        return yaml.safe_load(path.read_text(encoding="utf-8"))
     except Exception:
-        pass
+        try:
+            return mini_yaml_load(path.read_text(encoding="utf-8"))
+        except Exception:
+            return None
+
+
+def load_tree():
+    """Load tech_tree.yaml with an mtime-aware in-memory cache."""
     for p in _TREE_PATHS:
-        if p.exists():
-            try:
-                return mini_yaml_load(p.read_text(encoding="utf-8"))
-            except Exception:
-                pass
+        if not p.exists():
+            continue
+        mtime_ns = p.stat().st_mtime_ns
+        if (
+            _TREE_CACHE["path"] == p
+            and _TREE_CACHE["mtime_ns"] == mtime_ns
+            and _TREE_CACHE["data"] is not None
+        ):
+            return _TREE_CACHE["data"]
+        data = _parse_tree_file(p)
+        if data is not None:
+            _TREE_CACHE.update({"path": p, "mtime_ns": mtime_ns, "data": data})
+            return data
     return {"meta": {"node_count": 0}, "nodes": []}
 
 
