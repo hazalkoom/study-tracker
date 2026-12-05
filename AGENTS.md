@@ -5,12 +5,13 @@ Offline-first local desktop study tracker + RPG/Botanarium/Industrial/Stock Mark
 ## Stack & Environment
 - **Backend**: Python 3.10+ (verified on 3.15.2), Flask, `pywebview`, `scikit-learn`, `numpy`, `matplotlib`, `seaborn`, `Pillow`, `PyYAML`.
 - **Frontend**: Vanilla HTML/CSS/JS (no bundler, no framework). Optional CDN libs (`marked`, `highlight.js`, `pdf.js`, `pdf-lib`, `jszip`, `epub.js`) load async in `index.html`.
-- **Packaging / CI**: No manifest (`pyproject.toml`, `requirements.txt`, `package.json`), no `.github/workflows/`, no test suite or Python/JS linter installed. `.gitignore` ignores `saves/`, `cultivar.log`, and `__pycache__/`.
+- **Packaging / CI**: `requirements.txt`, `requirements-dev.txt`, `pyproject.toml`, `tests/`, `.github/workflows/ci.yml` + `codeql.yml`, `.github/dependabot.yml`. `.gitignore` ignores `saves/`, `cultivar.log`, and `__pycache__/`.
 - **GitHub CLI**: `gh` is installed and authenticated as `hazalkoom`. Remotes: `origin` (`hazalkoom/study-tracker`) and `upstream` (`kiribunshin/study-tracker`). Default branch: `main`.
 
 ## Verified Commands
 - `./scripts/agent/setup.sh` — Check/install required Python packages (`--user`, with `--break-system-packages` fallback) and verify `node`.
-- `./scripts/agent/check.sh` — Run `py_compile`, `node --check`, `tech_tree.yaml` load via `industrial_core.load_tree()`, Flask `test_client()` smoke test (`GET /api/version`, `GET /`), and `pytest` if tests exist.
+- `./scripts/agent/check.sh` — Auto-discover `*.py`/`*.js`/`*.sh`, run `ruff` (if installed), `tech_tree.yaml` load, and `pytest -m "not benchmark"`.
+- `./scripts/agent/ci.sh` — List recent GitHub Actions runs on `origin` and print failed logs if the latest run failed.
 - `./scripts/agent/status.sh` — Show current branch, remotes, ahead/behind vs `origin/main`, `git status -sb`, and last 5 commits.
 - `./scripts/agent/branch.sh [--dry-run] <name>` — Create or switch to a feature branch from `main` (never pushes).
 - `./scripts/agent/pr.sh [--dry-run]` — Refuse on `main`/detached HEAD; otherwise push current branch and open a PR via `gh pr create -R <owner/repo> --fill`.

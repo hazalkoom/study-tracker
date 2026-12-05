@@ -1,0 +1,39 @@
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+markers = [
+    "benchmark: performance benchmark tests (run in dedicated benchmark job)",
+]
+addopts = "-ra --strict-markers"
+
+[tool.coverage.run]
+source = ["."]
+omit = [
+    "tests/*",
+    "scripts/*",
+    "desktop.py",
+    "saves/*",
+    ".venv/*",
+]
+
+[tool.coverage.report]
+show_missing = true
+skip_empty = true
+# Raise gradually as test coverage grows during refactoring
+fail_under = 0
+
+[tool.ruff]
+target-version = "py310"
+exclude = ["saves", ".venv", "__pycache__"]
+
+[tool.ruff.lint]
+# Bug-catching rules only (syntax errors + pyflakes: undefined names, unused imports)
+# Safe on existing 12k-line codebase; expand rules as modules are refactored.
+select = ["E9", "F"]
+ignore = [
+    "F401", # unused imports (enable once legacy monoliths are cleaned up)
+    "F841", # unused local variables (enable per refactored module)
+]
+
+[tool.bandit]
+exclude_dirs = ["tests", "saves", ".venv"]
