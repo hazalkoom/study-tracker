@@ -29,3 +29,11 @@ Append-only engineering log for AI sessions working on Cultivar (`study-tracker`
 - Should `GITHUB_REPO` in `server.py` be updated to `hazalkoom/study-tracker` or kept pointing to upstream?
 - Should we add `ruff` / `pytest` and a GitHub Actions workflow in `.github/workflows/`?
 - Should these onboarding files (`AGENTS.md`, `scripts/agent/`, `docs/agent/NOTES.md`) be committed on a new feature branch?
+
+## 2026-12-05 — Refactor-Proof GitHub Actions CI Baseline
+
+### Decisions
+- Added `requirements.txt` (headless CI runtime deps), `requirements-dev.txt`, and `pyproject.toml` as the single source of truth for `pytest`, `coverage`, `ruff` (`E9`, `F` bug-catching rules), and `bandit`.
+- Added contract-level smoke tests (`tests/test_smoke.py`), pure-Python simulation tests (`tests/test_industrial_core.py`), and performance benchmarks (`tests/test_benchmarks.py`) with isolated `tmp_path` `SAVES_DIR` (`tests/conftest.py`).
+- Added `.github/workflows/ci.yml` (4 parallel jobs: `lint-and-syntax`, `test-and-coverage`, `security`, `benchmark`), `.github/workflows/codeql.yml`, `.github/dependabot.yml`, and `scripts/agent/ci.sh`.
+- Upgraded `scripts/agent/check.sh` to auto-discover tracked/unignored `*.py`, `*.js`, and `*.sh` files so refactoring never breaks CI or local checks.
