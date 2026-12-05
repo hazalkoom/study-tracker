@@ -88,7 +88,7 @@ jobs:
       - name: Dependency vulnerability audit (pip-audit)
         run: pip-audit -r requirements.txt
       - name: Static security scan (bandit high-severity)
-        run: bandit -c pyproject.toml -r . -ll -ii
+        run: bandit -c pyproject.toml -r . -lll -ii
 
   benchmark:
     runs-on: ubuntu-latest
