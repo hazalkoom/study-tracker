@@ -25,8 +25,8 @@ if errorlevel 1 (
 echo [..] Checking dependencies...
 python -c "import flask" >nul 2>&1
 if errorlevel 1 python -m pip install flask -q
-python -c "import sklearn" >nul 2>&1
-if errorlevel 1 python -m pip install scikit-learn numpy -q
+python -c "import numpy" >nul 2>&1
+if errorlevel 1 python -m pip install numpy -q
 python -c "import seaborn" >nul 2>&1
 if errorlevel 1 python -m pip install matplotlib seaborn -q
 
