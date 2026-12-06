@@ -90,3 +90,42 @@ def test_load_tree_uses_mtime_cache():
     elapsed_ms = (time.perf_counter() - t0) * 1000.0
     assert first is second
     assert elapsed_ms < 5.0
+
+
+def test_pearson_correlation_and_spaced_repetition():
+    assert server.pearson_correlation([1, 2, 3], [2, 4, 6]) == 1.0
+    assert server.pearson_correlation([1], [1]) is None
+    assert server.pearson_correlation([1, 1, 1], [2, 3, 4]) is None
+
+    cfg = {
+        "subjects": [{"id": "s1", "name": "Biology", "difficulty": 9}],
+        "skills": [],
+    }
+    d = {
+        "self_study": [{"subject_id": "s1", "date": "2020-01-01", "status": "Done", "minutes": 30}],
+        "attendance": [],
+        "exams": [],
+    }
+    sr = server.get_spaced_repetition_recs(cfg, d)
+    assert len(sr) == 1
+    assert sr[0]["source"] == "spaced_repetition"
+
+
+def test_get_recommendations_combined_pipeline():
+    cfg = {
+        "ml_prediction_enabled": True,
+        "subjects": [
+            {"id": "s1", "name": "Math", "difficulty": 8},
+            {"id": "s2", "name": "Art", "difficulty": 3, "archived": True},
+        ],
+        "skills": [],
+    }
+    d = {
+        "self_study": [],
+        "attendance": [{"subject_id": "s1", "status": "absent"}],
+        "exams": [],
+    }
+    recs = server.get_recommendations(cfg, d)
+    assert any("Attendance for Math" in r["msg"] for r in recs)
+    assert any("haven't logged any focus time for Math" in r["msg"] for r in recs)
+    assert all("Art" not in r["msg"] for r in recs)
