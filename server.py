@@ -8,6 +8,7 @@ from collections import defaultdict
 from datetime import datetime
 from werkzeug.utils import secure_filename
 import unicodedata
+from cultivar import storage as _storage
 
 # Force UTF-8 console output (Windows consoles default to cp1252, which
 # garbles/crashes on accented characters). pythonw has no stdout at all.
@@ -142,26 +143,8 @@ def _save_update_state(state):
     except Exception:
         pass
 
-def _validate_https_url(url):
-    """Ensure updater requests only use HTTPS URLs with a valid host."""
-    parsed = urllib.parse.urlparse(str(url or ""))
-    if parsed.scheme != "https" or not parsed.netloc:
-        raise ValueError(f"Refusing non-HTTPS URL: {url}")
-    return url
-
-def _safe_extract_zip(zf, dest_dir):
-    """Extract a ZipFile into dest_dir while blocking Zip Slip and symlinks."""
-    dest_root = Path(dest_dir).resolve()
-    for info in zf.infolist():
-        mode = (info.external_attr >> 16) & 0o170000
-        if mode == 0o120000:
-            raise ValueError(f"Refusing symlink in archive: {info.filename}")
-        target = (dest_root / info.filename).resolve()
-        try:
-            target.relative_to(dest_root)
-        except ValueError:
-            raise ValueError(f"Unsafe zip member path: {info.filename}")
-    zf.extractall(dest_root)
+_validate_https_url = _storage.validate_https_url
+_safe_extract_zip = _storage.safe_extract_zip
 
 def _github_api_get(url):
     _validate_https_url(url)
@@ -459,7 +442,7 @@ def week_num(start_date_str, date_str):
     return max(1, (delta // 7) + 1)
 
 def save_dir(profile):
-    return SAVES_DIR / profile
+    return _storage.safe_profile_dir(SAVES_DIR, profile)
 
 def files_dir(profile):
     return save_dir(profile) / FILES_DIR_NAME
@@ -607,80 +590,15 @@ def _item_root_dir(profile, ref_type, ref_id, cfg=None):
     save_config(profile, cfg)
     return files_dir(profile) / rel
 
-def _safe_subpath(root, rel_path):
-    """Resolves `rel_path` (a '/'-separated relative path from the
-    request) against `root`, refusing anything that would escape it
-    (../, absolute paths, symlink shenanigans). Returns None if unsafe."""
-    rel_path = (rel_path or "").strip().strip("/")
-    candidate = (root / rel_path).resolve() if rel_path else root.resolve()
-    try:
-        candidate.relative_to(root.resolve())
-    except ValueError:
-        return None
-    return candidate
-
-# ── Legacy-encoding tolerant JSON loading ──
-# Older versions of the app wrote save files with the OS default text
-# encoding (cp1252 on Windows), so any accented character ("é", "è"...)
-# was stored as a single non-UTF-8 byte. Reading those files as strict
-# UTF-8 raised UnicodeDecodeError and made the whole profile unloadable.
-# Some files are MIXED (old bytes plus text re-saved later as UTF-8), so
-# decoding is done per byte-sequence: valid UTF-8 sequences stay UTF-8,
-# every other high byte is read as cp1252.
-import re as _re_enc
-_UTF8_SEQ = _re_enc.compile(
-    rb"[\xc2-\xdf][\x80-\xbf]|\xe0[\xa0-\xbf][\x80-\xbf]|[\xe1-\xec\xee\xef][\x80-\xbf]{2}"
-    rb"|\xed[\x80-\x9f][\x80-\xbf]|\xf0[\x90-\xbf][\x80-\xbf]{2}|[\xf1-\xf3][\x80-\xbf]{3}"
-    rb"|\xf4[\x80-\x8f][\x80-\xbf]{2}|[\x80-\xff]")
-
-def _decode_legacy_bytes(raw):
-    try:
-        return raw.decode("utf-8-sig")
-    except UnicodeDecodeError:
-        pass
-    def _one(m):
-        b = m.group(0)
-        if len(b) > 1:
-            return b.decode("utf-8")
-        try:
-            return b.decode("cp1252")
-        except UnicodeDecodeError:
-            return b.decode("latin-1")
-    out = []
-    pos = 0
-    for m in _UTF8_SEQ.finditer(raw):
-        out.append(raw[pos:m.start()].decode("ascii", "replace"))
-        out.append(_one(m))
-        pos = m.end()
-    out.append(raw[pos:].decode("ascii", "replace"))
-    return "".join(out)
-
-def _load_json_file(path):
-    """json.load that survives legacy cp1252 / mixed-encoding files."""
-    with open(path, "rb") as f:
-        raw = f.read()
-    return json.loads(_decode_legacy_bytes(raw))
+_safe_subpath = _storage.safe_subpath
+_decode_legacy_bytes = _storage.decode_legacy_bytes
+_load_json_file = _storage.load_json_file
 
 def _read_filemeta(folder_abs):
-    p = folder_abs / FILEMETA_NAME
-    if p.exists():
-        try:
-            return _load_json_file(p)
-        except Exception:
-            return {}
-    return {}
+    return _storage.read_filemeta(folder_abs, FILEMETA_NAME)
 
 def _write_filemeta(folder_abs, meta):
-    p = folder_abs / FILEMETA_NAME
-    if not meta:
-        if p.exists():
-            try:
-                p.unlink()
-            except Exception:
-                pass
-        return
-    with open(p, "w", encoding="utf-8") as f:
-        json.dump(meta, f, indent=2, ensure_ascii=False)
+    return _storage.write_filemeta(folder_abs, meta, FILEMETA_NAME)
 
 def config_path(profile):
     return save_dir(profile) / "config.json"
@@ -757,40 +675,14 @@ def load_config(profile):
 # (both read old state, each writes back missing the other's change).
 # For a solo person on phone + PC that's a sub-second window, not
 # worth the complexity; what matters (no corrupted files) is covered.
-_profile_locks = defaultdict(threading.RLock)
-_profile_locks_guard = threading.Lock()
-
-def _lock_for(profile):
-    with _profile_locks_guard:
-        return _profile_locks[profile]
-
-def _atomic_write_json(path, data):
-    tmp_path = path.parent / (path.name + f".tmp{os.getpid()}_{threading.get_ident()}")
-    with open(tmp_path, "w", encoding="utf-8") as f:
-        json.dump(data, f, indent=2, ensure_ascii=False)
-        f.flush()
-        os.fsync(f.fileno())
-    # On Windows os.replace raises PermissionError while another thread still
-    # has the target open for reading. Retry briefly instead of failing the
-    # whole request (which the app surfaced as a spurious "Request failed").
-    for attempt in range(8):
-        try:
-            os.replace(tmp_path, path)
-            return
-        except PermissionError:
-            if attempt == 7:
-                raise
-            time.sleep(0.05 * (attempt + 1))
+_lock_for = _storage.lock_for
+_atomic_write_json = _storage.atomic_write_json
 
 def save_config(profile, d):
     d["_last_modified"] = now_str()
     with _lock_for(profile):
         p = config_path(profile)
-        if p.exists():
-            try:
-                shutil.copy(p, p.parent / (p.name + ".bak"))
-            except Exception:
-                pass
+        _storage.backup_file(p)
         _atomic_write_json(p, d)
 
 def load_data(profile):
@@ -812,11 +704,7 @@ def save_data(profile, d):
         # This is a last-resort safety net independent of the undo/trash
         # system below - if anything ever wipes data unexpectedly, the prior
         # state is still recoverable straight from disk.
-        if p.exists():
-            try:
-                shutil.copy(p, p.parent / (p.name + ".bak"))
-            except Exception:
-                pass
+        _storage.backup_file(p)
         _atomic_write_json(p, d)
 
 # ── Undo / trash ──
