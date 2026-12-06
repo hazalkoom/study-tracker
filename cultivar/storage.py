@@ -50,25 +50,23 @@ def safe_profile_dir(saves_dir, profile):
     name = str(profile or "")
     if not _PROFILE_NAME_RE.fullmatch(name):
         raise ValueError(f"Invalid profile name: {profile}")
-    base = Path(saves_dir).resolve()
-    target = (base / name).resolve()
-    try:
-        target.relative_to(base)
-    except ValueError:
+    base = os.path.realpath(str(saves_dir))
+    fullpath = os.path.realpath(os.path.normpath(os.path.join(base, name)))
+    if not fullpath.startswith(base + os.sep):
         raise ValueError(f"Invalid profile path: {profile}")
-    return target
+    return Path(fullpath)
 
 
 def safe_subpath(root, rel_path):
     """Resolve rel_path inside root, returning None if it escapes root."""
     rel = (rel_path or "").strip().strip("/")
-    base = Path(root).resolve()
-    candidate = (base / rel).resolve() if rel else base
-    try:
-        candidate.relative_to(base)
-    except ValueError:
+    base = os.path.realpath(str(root))
+    if not rel:
+        return Path(base)
+    fullpath = os.path.realpath(os.path.normpath(os.path.join(base, rel)))
+    if not fullpath.startswith(base + os.sep):
         return None
-    return candidate
+    return Path(fullpath)
 
 
 def decode_legacy_bytes(raw):
