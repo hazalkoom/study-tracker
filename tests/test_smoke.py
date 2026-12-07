@@ -6,6 +6,8 @@ def test_index_page(isolated_client):
     res = isolated_client.get("/")
     assert res.status_code == 200
     assert b"Cultivar" in res.data
+    assert isolated_client.get("/static/js/core/dom.js").status_code == 200
+    assert isolated_client.get("/static/js/core/api.js").status_code == 200
 
 
 def test_api_version(isolated_client):
