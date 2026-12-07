@@ -19,21 +19,28 @@ omit = [
 [tool.coverage.report]
 show_missing = true
 skip_empty = true
-# Raise gradually as test coverage grows during refactoring
-fail_under = 0
+# Baseline was 29%, currently 48% after Phase 0-3 refactoring
+fail_under = 43
 
 [tool.ruff]
 target-version = "py310"
 exclude = ["saves", ".venv", "__pycache__"]
 
 [tool.ruff.lint]
-# Bug-catching rules only (syntax errors + pyflakes: undefined names, unused imports)
-# Safe on existing 12k-line codebase; expand rules as modules are refactored.
-select = ["E9", "F"]
+# Enforce syntax, pyflakes, unused imports, and McCabe complexity on modular code
+select = ["E9", "F", "C901"]
 ignore = [
-    "F401", # unused imports (enable once legacy monoliths are cleaned up)
-    "F841", # unused local variables (enable per refactored module)
+    "F841", # unused local variables
 ]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 15
+
+[tool.ruff.lint.per-file-ignores]
+"server.py" = ["F401", "C901"]
+"desktop.py" = ["F401", "C901"]
+"industrial_core.py" = ["F401", "C901"]
+"industrial_routes.py" = ["F401", "C901"]
 
 [tool.bandit]
 exclude_dirs = ["tests", "saves", ".venv"]

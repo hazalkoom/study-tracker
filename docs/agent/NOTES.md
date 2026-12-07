@@ -37,3 +37,11 @@ Append-only engineering log for AI sessions working on Cultivar (`study-tracker`
 - Added contract-level smoke tests (`tests/test_smoke.py`), pure-Python simulation tests (`tests/test_industrial_core.py`), and performance benchmarks (`tests/test_benchmarks.py`) with isolated `tmp_path` `SAVES_DIR` (`tests/conftest.py`).
 - Added `.github/workflows/ci.yml` (4 parallel jobs: `lint-and-syntax`, `test-and-coverage`, `security`, `benchmark`), `.github/workflows/codeql.yml`, `.github/dependabot.yml`, and `scripts/agent/ci.sh`.
 - Upgraded `scripts/agent/check.sh` to auto-discover tracked/unignored `*.py`, `*.js`, and `*.sh` files so refactoring never breaks CI or local checks.
+
+## 2026-12-07 — Modularization & Quality Guardrails (PRs #3–#16)
+
+### Summary
+- Hardened updater against Zip Slip & non-HTTPS URLs, and fixed `save_dir(profile)` path containment (`cultivar/storage.py`) so CodeQL `py/path-injection` passes cleanly.
+- Cached `industrial_core.load_tree()` (253ms → 0.04ms), added mtime+size JSON text cache in `cultivar/storage.py`, dropped `scikit-learn` in favor of pure NumPy OLS/kNN, throttled frontend scroll parallax, and paused hidden canvas FX.
+- Extracted `cultivar/catalogs/`, `cultivar/storage.py`, `cultivar/services/{recommendations,stats,rpg}.py`, `cultivar/routes/{curriculum,study,files}.py`, and `static/js/core/{dom,api}.js`. `server.py` shrunk from 7,988L → ~3,985L; test coverage rose from 29% → 48%.
+- Enforced `fail_under = 43`, Ruff `C901`/`F401` on modular code, and ≤ 50-line function limits via `tests/test_code_quality.py`.

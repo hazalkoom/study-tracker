@@ -1,5 +1,5 @@
 """Botanarium plant definitions, harvest economy, collections, and passive yields."""
-from cultivar.catalogs.balance import ECON_COST_MULT, STUDY_NERDS_MULT
+from cultivar.catalogs.balance import ECON_COST_MULT
 
 # ── Botanarium (plants) ──
 # A plant is acquired from a seed (bought in the Market, or found via a
