@@ -9,7 +9,6 @@
 // together when you ship a change that touches both.
 // ═══════════════════════════════════════════
 const APP_VERSION = '3.0.0';
-const API = '';
 let currentProfile = null;
 let currentPage = 'dashboard';
 let cachedConfig = null;
@@ -62,48 +61,7 @@ const CAL_BASE_PX_PER_HOUR = 44;
 const CAL_MAX_PX_PER_HOUR = 110;
 const CAL_MIN_BLOCK_PX = 20;               // must match the render-time height floor below
 
-// ── Helpers ──
-function $(sel) { return document.querySelector(sel); }
-function $$(sel) { return document.querySelectorAll(sel); }
-function el(tag, attrs = {}, children = []) {
-  const e = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs)) {
-    // A null/undefined attribute value means "omit this attribute
-    // entirely" (e.g. `disabled: cond ? '' : null`) - without this
-    // check, setAttribute(k, null) stringifies to the literal text
-    // "null", which for presence-based attributes like `disabled` is
-    // still present and therefore still true, permanently disabling
-    // the element regardless of `cond`. This silently broke every
-    // button in the app using that pattern (Research, buy/upgrade
-    // buttons, etc.) - always disabled no matter the real condition.
-    if (v === null || v === undefined) continue;
-    if (k === 'class') e.className = v;
-    else if (k === 'html') e.innerHTML = v;
-    else if (k === 'text') e.textContent = v;
-    else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
-    // Boolean HTML attributes (disabled, checked, selected, required...)
-    // are presence-based: setAttribute(k, false) still ADDS the attribute
-    // (as the string "false"), which the browser reads as present = on.
-    // Setting them as DOM properties instead respects actual truthiness,
-    // so passing disabled:false correctly leaves the element enabled.
-    else if (typeof v === 'boolean') e[k] = v;
-    // <textarea> renders from its text content / .value property, NOT
-    // the "value" HTML attribute (that only works for <input>/<select>).
-    // setAttribute('value', ...) on a textarea is silently a no-op
-    // visually, which was making every pre-filled textarea (e.g. the
-    // Edit Focus note field) show up blank even though the data
-    // was correctly passed in.
-    else if (k === 'value' && tag === 'textarea') { e.value = v; }
-    else e.setAttribute(k, v);
-  }
-  for (const c of [].concat(children)) {
-    if (c) e.appendChild(typeof c === 'string' ? document.createTextNode(c) : c);
-  }
-  return e;
-}
-function fmt(n, d = 1) { return Number(n).toFixed(d); }
-function fmtHours(mins) { return fmt(mins / 60, 1); }
-function esc(s) { const d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
+// Core DOM/formatting/esc helpers live in static/js/core/dom.js
 
 // ── Icon manifest ──
 // Every custom PNG icon the UI references, gathered in ONE place -
@@ -229,16 +187,7 @@ function buildSubjectSkillOptionGroups(cfg, opts = {}) {
 }
 function localDateFromStr(dateStr) { return new Date(`${dateStr}T12:00:00`); }
 
-async function api(path, opts = {}) {
-  const url = API + path;
-  const defaults = { headers: { 'Content-Type': 'application/json' } };
-  const res = await fetch(url, { ...defaults, ...opts });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({ error: `Request failed (HTTP ${res.status})` }));
-    throw new Error(err.error || `Request failed (HTTP ${res.status})`);
-  }
-  return res.json();
-}
+// api() lives in static/js/core/api.js
 
 // ── Navigation ──
 function navigate(page) {
@@ -2792,19 +2741,12 @@ function updateParallaxPosition() {
   layer.style.backgroundPosition = `${xPct}% ${yPct}%`;
 }
 let _parallaxScrollBound = false;
-let _parallaxRaf = null;
 function bindParallaxScroll() {
   if (_parallaxScrollBound) return;
   const contentEl = $('#content');
   if (!contentEl) return;
   _parallaxScrollBound = true;
-  contentEl.addEventListener('scroll', () => {
-    if (_parallaxRaf) return;
-    _parallaxRaf = requestAnimationFrame(() => {
-      _parallaxRaf = null;
-      updateParallaxPosition();
-    });
-  }, { passive: true });
+  contentEl.addEventListener('scroll', rafThrottle(updateParallaxPosition), { passive: true });
 }
 // ── Theme preview (for locked themes) ──
 // Lets someone see what a not-yet-unlocked theme looks like without
